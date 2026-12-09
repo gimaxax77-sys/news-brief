@@ -58,6 +58,27 @@ def 알림(text: str) -> None:
         print(f"  (알림 전송 실패: {e})")
 
 
+# 실행마다 API 에 쓴 달러 한 줄(2026-12-09 Gim 승인 · 50 세션 요청 — 사용량 띠가 Ultra 크레딧 사용액을 읽음).
+# 덧붙이기만 합니다. 저장소에는 올리지 않습니다(gitignore). 명세 정본은 50 넘김 장부 «작업-07».
+비용파일 = os.path.join("handoff", "credit_spend.jsonl")
+
+
+def 비용기록(끝: dt.datetime, 갈래: dict[str, float], 파일: str = 비용파일) -> float:
+    """0달러가 아니면 {"at","usd","job"} 한 줄을 덧붙이고 합계를 돌려줍니다. 기록 실패로 실행을 멈추지 않습니다."""
+    쓴것 = {k: v for k, v in 갈래.items() if v > 0}
+    합 = round(sum(쓴것.values()), 6)
+    if 합 <= 0:
+        return 0.0
+    줄 = {"at": 끝.astimezone(KST).isoformat(timespec="seconds"), "usd": 합, "job": " · ".join(쓴것)}
+    try:
+        os.makedirs(os.path.dirname(파일) or ".", exist_ok=True)
+        with open(파일, "a", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(줄, ensure_ascii=False) + "\n")
+    except OSError as e:
+        print(f"  (비용 기록 실패: {e})")
+    return 합
+
+
 잔액표 = "credit_alert.txt"   # 잔액 바닥 알림을 보낸 날(KST). 하루 한 번만 보냅니다. 저장소 밖(gitignore).
 충전주소 = "https://platform.claude.com/settings/billing"
 
@@ -173,6 +194,11 @@ def main() -> int:
 
     print(f"[{한국시:%Y-%m-%d %H:%M} KST] 전체 {len(기사)}건 · 새 소식 {len(새것)}건 · "
           f"실패 {len(실패)}개 → {OUT}")
+    합 = 비용기록(dt.datetime.now(dt.timezone.utc),
+               {"요약": 잰것["비용"], "제목번역": 옮긴것["비용"],
+                "화제": 묶은것["비용"], "핫뉴스": summarize.상태["핫비용"]})
+    if 합:
+        print(f"  이번 실행 API ${합:.4f} → {비용파일}")
     if 새것:
         print(f"  알림: {'밤새 있었던 일' if 아침 else '핫뉴스'} {len(핫)}건 "
               f"· 화면 핫이슈 칸 {len(쌓인핫)}건")

@@ -19,7 +19,7 @@ MAX_TOKENS = 120
 # 잔액을 바로 묻는 공개 API 가 없어, 호출이 «잔액 부족 · 사용 한도»로 거절될 때를 잡습니다.
 # 요약은 덤이라 여기서도 예외를 내보내지 않고, 표시만 남겨 brief.py 가 텔레그램으로 알리게 합니다.
 잔액오류말 = ("credit balance", "usage limits")
-상태 = {"잔액바닥": False}
+상태 = {"잔액바닥": False, "핫비용": 0.0}   # 핫비용 = 이번 실행 핫뉴스 호출 달러(목록만 돌려주는 함수라 여기 둠)
 
 
 def 살핌(e: Exception) -> None:
@@ -140,6 +140,7 @@ def 핫뉴스(기사: list[dict], 몇건: int) -> list[dict]:
         # 이 호출은 로그에 값이 안 찍혀 **월 비용 집계에서 통째로 빠져 있었습니다**(2026-08-08).
         비용 = (m.usage.input_tokens / 1e6 * 단가["in"]
               + m.usage.output_tokens / 1e6 * 단가["out"])
+        상태["핫비용"] += 비용
     except Exception as e:
         살핌(e)
         print(f"  (핫뉴스 선별 실패, 보도 수 순으로 대신합니다: {e})")

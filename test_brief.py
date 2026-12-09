@@ -618,6 +618,22 @@ assert 줄들[0].endswith("12-09") and 줄들[1] == "", "알림 표준: 머리 �
 assert "→ 하실 일" in 글 and 줄들[-2] == "" and 줄들[-1].startswith("https://"), \
     "알림 표준: «→ 하실 일» · 주소는 빈 줄 뒤 맨 끝"
 
+# --- 비용 기록(12-09 Gim 승인 · 50 요청): 실행마다 {"at","usd","job"} 한 줄을 덧붙인다 ---
+import json as _json  # noqa: E402
+with tempfile.TemporaryDirectory() as 임시:
+    파일 = os.path.join(임시, "handoff", "credit_spend.jsonl")
+    끝 = _dt.datetime(2026, 12, 9, 2, 5, 1, tzinfo=_dt.timezone.utc)
+    assert brief.비용기록(끝, {"요약": 0.0, "핫뉴스": 0.0}, 파일) == 0.0 and not os.path.exists(파일), \
+        "0달러 실행인데 줄을 남겼습니다"
+    assert brief.비용기록(끝, {"요약": 0.04, "제목번역": 0.0, "핫뉴스": 0.0023}, 파일) == 0.0423
+    brief.비용기록(끝, {"화제": 0.003}, 파일)
+    with open(파일, encoding="utf-8") as f:
+        줄 = [_json.loads(x) for x in f.read().splitlines()]
+    assert len(줄) == 2, "덧붙이지 않고 덮어썼습니다"
+    assert 줄[0] == {"at": "2026-12-09T11:05:01+09:00", "usd": 0.0423, "job": "요약 · 핫뉴스"}, \
+        f"한 줄 모양이 명세와 다릅니다: {줄[0]}"
+assert "credit_spend.jsonl" in open(".gitignore", encoding="utf-8").read(), "비용 파일이 저장소에 올라갑니다"
+
 print("통과: 지문3 · 최신만4 · 파싱2 · 신규판정5 · 화면4 · 상한5 · 탭2 · 접기5 · "
       "묶기7 · 제외5 · 설명5 · 요약6 · 판정10 · 야간8 · 핫이슈11 · 뒤로9 · 번역15 · "
-      "줄이기11 · 핫조임7 · 화제12 · 알림1 · 잔액9")
+      "줄이기11 · 핫조임7 · 화제12 · 알림1 · 잔액9 · 비용5")

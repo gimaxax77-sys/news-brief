@@ -55,3 +55,17 @@
 - 옛 방은 봇 1:1 대화라 이름 · 사진을 따로 못 둠 → Gim 이 그룹 «뉴스 브리핑»을 만들고 77 이 사진 · 설명을 붙임.
 - brief.py 알림이 `_TOOLS/tg-notify/rooms.local.json` 의 «뉴스» 방으로 보냄. 목록이 없거나 깨졌으면 .env 방으로 돌아감(시험 «알림» 4줄 더함 · 전체 통과 · 30555ec). .env 는 열지 않음.
 - 14:2x 실제 한 통 새 방으로 감 확인.
+
+## 2026-12-09 상태 점검 · 레딧 교체 (Gim «상태 점검» → «레딧 원인 파악하고 다른 출처도 더 찾아봐»)
+- 상태 — 예약 작업 `AXdata_NewsBrief` Ready · 09:05 결과 0 · 라이브 200 «12-09 09:05» · 시험 21묶음 통과. 보고판 https://claude.ai/artifact/BVrUEnLG71A3bnvXVDHA74
+- 비용 — 12-02~12-08 7일 $3.07(하루 $0.33~0.60) → 월 약 $13. 11-16 추정 $7~11 보다 높다.
+- **Gim 결정** — Ultra 크레딧(12-14 09:00 KST 만료) 뒤에도 요약을 «계속 켜 둠 · 월 약 $13». 선불 잔액은 콘솔 로그인이 필요해 못 봤다(잔액이 없으면 요약 · 번역만 빠지고 수집 · 게시는 돈다).
+- 레딧 원인 — 11-18 첫 실행부터 r/vibecoding 이 매회 HTTP 404.
+  - 12-09 실측: 첫 요청 머리 `x-ratelimit-remaining: 0.0` + 빈 Atom 피드(404) — 비로그인 할당량이 0.
+  - 이어서 .rss · old.reddit · .json 모두 403/429, r/ClaudeAI · r/programming 도 같음 → 게시판이 아니라 레딧 전체 차단.
+  - 되살리려면 레딧 계정으로 API 앱 등록(OAuth)이 필요하다(신규 앱 승인 절차는 확인 못 함).
+- 대체 — 후보 24곳을 `한소스()` 로 두드림.
+  - 넣음: dev.to #vibecoding 12 · dev.to #claudecode 12(사용자 글, 레딧과 같은 성격) · Cursor 변경기록 1.
+  - 안 넣음: Medium 태그(언어 섞임) · hnrss «vibe coding» 3(자주 502) · Codex · Gemini CLI 릴리스(나이틀리 도배) · Product Hunt(넓음) · Lovable(홍보) · TLDR AI.
+  - 0건 · 오류: Lobsters · Replit · Addy Osmani · AINews · Cursor blog 404 · Every · Cline · velog 404.
+- 수집 한 번(요약 · 알림 없이) — 323건 · 실패 1(HN 시간초과) · dev.to 11+11 · Cursor 1. 요약 비용이 조금 늘 수 있다(다음 사흘 로그로 잼).

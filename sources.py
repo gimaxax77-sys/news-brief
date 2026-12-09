@@ -33,8 +33,13 @@ SOURCES = [
     ("바이브코딩", "요즘IT", "https://yozm.wishket.com/magazine/feed/"),
     ("바이브코딩", "Simon Willison", "https://simonwillison.net/atom/everything/"),
     ("바이브코딩", "Latent Space", "https://www.latent.space/feed"),
-    ("바이브코딩", "r/vibecoding", "https://www.reddit.com/r/vibecoding/top/.rss?t=day"),
     ("바이브코딩", "구글뉴스", 구글뉴스("바이브코딩")),
+    # ⛔ 레딧은 넣지 않습니다 — 11-18부터 로그인 없는 접속을 통째로 막습니다(12-09 실측:
+    #    첫 요청부터 x-ratelimit-remaining 0 · 빈 피드 404, 이어서 403/429. r/ClaudeAI 도 같음).
+    # 대신 같은 성격(사용자 글)인 dev.to 태그 둘과 Cursor 공식 변경기록 (12-09 접속 확인 12·12·1건).
+    ("바이브코딩", "dev.to #vibecoding", "https://dev.to/feed/tag/vibecoding"),
+    ("바이브코딩", "dev.to #claudecode", "https://dev.to/feed/tag/claudecode"),
+    ("바이브코딩", "Cursor 변경기록", "https://cursor.com/changelog/rss.xml"),
 
     # --- 최신 IT · IT 이슈 ---
     ("IT이슈", "구글뉴스", 구글뉴스("IT 업계 OR 인공지능 OR 반도체")),

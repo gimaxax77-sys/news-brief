@@ -571,6 +571,53 @@ assert _요.화제모델 in _요.화제단가, "화제 모델 단가가 없어 �
 os.environ.pop("ANTHROPIC_API_KEY", None)
 assert _요.화제묶기(화제들)["화제"] == 0 and "화제" not in 화제들[0], "키가 없으면 지난 화제를 지우고 그대로 둬야 합니다"
 
+# --- 잔액 바닥(12-09 Gim «바닥나면 알림»): 잔액 · 한도 오류만 표시하고, 알림은 하루 한 번 ---
+_요.상태["잔액바닥"] = False
+_요.살핌(RuntimeError("Error code: 500 - overloaded"))
+assert not _요.상태["잔액바닥"], "잔액과 상관없는 오류에 잔액 바닥을 켰습니다"
+_요.살핌(RuntimeError("Error code: 400 - Your credit balance is too low to access the Anthropic API."))
+assert _요.상태["잔액바닥"], "잔액 부족 오류를 못 알아봤습니다"
+_요.상태["잔액바닥"] = False
+_요.살핌(RuntimeError("You have reached your specified API usage limits."))
+assert _요.상태["잔액바닥"], "사용 한도 오류를 못 알아봤습니다"
+_요.상태["잔액바닥"] = False
+
+# 요약 호출이 잔액 부족으로 거절되면 채우기도 예외 없이 표시만 남긴다
+_원 = _sys.modules.get("anthropic")
+os.environ["ANTHROPIC_API_KEY"] = "테스트용"
+try:
+    class _거절:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                raise RuntimeError("Your credit balance is too low")
+    _m = _types.ModuleType("anthropic")
+    _m.Anthropic = lambda *a, **k: _거절()
+    _sys.modules["anthropic"] = _m
+    with tempfile.TemporaryDirectory() as 임시:
+        잔 = _요.채우기([{"fp": "y", "title": "t", "desc": "본문"}], os.path.join(임시, "s.json"))
+    assert 잔["실패"] == 1 and _요.상태["잔액바닥"], "요약이 잔액 부족으로 실패했는데 표시가 없습니다"
+finally:
+    os.environ.pop("ANTHROPIC_API_KEY", None)
+    if _원 is None:
+        _sys.modules.pop("anthropic", None)
+    else:
+        _sys.modules["anthropic"] = _원
+    _요.상태["잔액바닥"] = False
+
+import datetime as _dt  # noqa: E402
+with tempfile.TemporaryDirectory() as 임시:
+    표 = os.path.join(임시, "credit_alert.txt")
+    오늘, 내일 = _dt.date(2026, 12, 9), _dt.date(2026, 12, 10)
+    assert brief.잔액알릴까(오늘, 표), "첫 바닥인데 알리지 않습니다"
+    assert not brief.잔액알릴까(오늘, 표), "같은 날 두 번 알립니다(2시간마다 한 통씩 쏟아짐)"
+    assert brief.잔액알릴까(내일, 표), "다음 날에도 바닥이면 다시 알려야 합니다"
+글 = brief.잔액알림문(_dt.date(2026, 12, 9))
+줄들 = 글.split("\n")
+assert 줄들[0].endswith("12-09") and 줄들[1] == "", "알림 표준: 머리 한 줄(날짜) 뒤 빈 줄"
+assert "→ 하실 일" in 글 and 줄들[-2] == "" and 줄들[-1].startswith("https://"), \
+    "알림 표준: «→ 하실 일» · 주소는 빈 줄 뒤 맨 끝"
+
 print("통과: 지문3 · 최신만4 · 파싱2 · 신규판정5 · 화면4 · 상한5 · 탭2 · 접기5 · "
       "묶기7 · 제외5 · 설명5 · 요약6 · 판정10 · 야간8 · 핫이슈11 · 뒤로9 · 번역15 · "
-      "줄이기11 · 핫조임7 · 화제12 · 알림1")
+      "줄이기11 · 핫조임7 · 화제12 · 알림1 · 잔액9")

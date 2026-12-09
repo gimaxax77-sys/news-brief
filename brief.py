@@ -11,6 +11,7 @@ load_dotenv()
 
 from collect import 기록저장, 모으기, 신규만, 이전기록, 지문  # noqa: E402
 from render import 만들기  # noqa: E402
+import summarize  # noqa: E402
 from summarize import (버릴까, 제목옮기기, 핫기록, 핫뉴스, 화제묶기,  # noqa: E402
                        채우기 as 요약채우기)
 
@@ -55,6 +56,33 @@ def 알림(text: str) -> None:
     except Exception as e:
         # 알림이 실패해도 수집·화면 생성은 이미 끝나 있어야 합니다.
         print(f"  (알림 전송 실패: {e})")
+
+
+잔액표 = "credit_alert.txt"   # 잔액 바닥 알림을 보낸 날(KST). 하루 한 번만 보냅니다. 저장소 밖(gitignore).
+충전주소 = "https://platform.claude.com/settings/billing"
+
+
+def 잔액알림문(날: dt.date) -> str:
+    """알림 글 표준(_TOOLS/tg-notify/README.md): 머리 · 빈 줄 · 항목 · → 하실 일 · 빈 줄 · 주소."""
+    return "\n".join([
+        f"💳 뉴스 브리핑 잔액 바닥 {날:%m-%d}", "",
+        "⛔ 요약 · 제목 번역이 멈췄습니다",
+        "· 수집 · 게시 · 알림은 그대로 돕니다",
+        "→ 하실 일: 콘솔에서 크레딧 충전", "",
+        충전주소])
+
+
+def 잔액알릴까(날: dt.date, 표: str = 잔액표) -> bool:
+    """오늘 처음이면 True 를 돌려주고 오늘 날짜를 적어 둡니다."""
+    try:
+        with open(표, encoding="utf-8") as f:
+            if f.read().strip() == 날.isoformat():
+                return False
+    except OSError:
+        pass
+    with open(표, "w", encoding="utf-8") as f:
+        f.write(날.isoformat())
+    return True
 
 
 def 알림문(핫: list[dict], 새것: list[dict], 전체: int, 주소: str | None,
@@ -130,6 +158,12 @@ def main() -> int:
     # 화면용으로 따로 부르지 않으므로 추가 비용이 없습니다.
     핫 = 핫뉴스(새것, 아침상한 if 아침 else 주간상한) if 새것 else []
     쌓인핫 = 핫기록(핫, 지금)
+
+    # 요약 · 번역 · 화제 · 핫뉴스 호출 가운데 하나라도 «잔액 부족 · 사용 한도»로 거절되면 하루 한 번 알립니다.
+    if summarize.상태["잔액바닥"]:
+        print("  ⛔ API 잔액 바닥(또는 사용 한도) — 요약 · 번역이 빠졌습니다")
+        if 잔액알릴까(한국시.date()):
+            알림(잔액알림문(한국시.date()))
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     tmp = OUT + ".tmp"  # 쓰다 죽어도 이전 화면이 남도록 임시파일에 쓰고 교체합니다.

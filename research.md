@@ -70,3 +70,10 @@
   - 안 넣음: Medium 태그(언어 섞임) · hnrss «vibe coding» 3(자주 502) · Codex · Gemini CLI 릴리스(나이틀리 도배) · Product Hunt(넓음) · Lovable(홍보) · TLDR AI.
   - 0건 · 오류: Lobsters · Replit · Addy Osmani · AINews · Cursor blog 404 · Every · Cline · velog 404.
 - 수집 한 번(요약 · 알림 없이) — 323건 · 실패 1(HN 시간초과) · dev.to 11+11 · Cursor 1. 요약 비용이 조금 늘 수 있다(다음 사흘 로그로 잼).
+
+## 2026-12-09 잔액 바닥 알림 (Gim «매번 주소받고 로그인해서 확인해야 하나» → 선택박스 «바닥나면 알림»)
+- 까닭 — 쓴 돈은 실행 로그에 남지만 잔액은 콘솔에서만 보인다(잔액을 묻는 공개 API 는 없는 것으로 앎 · 확인 안 함). 바닥나면 요약만 조용히 빠졌다.
+- 고침 — 요약 · 번역 · 화제 · 핫뉴스 호출 오류에 «credit balance» · «usage limits»가 있으면 표시 → brief.py 가 뉴스 방에 하루 한 번 알림(보낸 날은 credit_alert.txt · gitignore).
+- 알림 글은 tg-notify 표준(머리 · 빈 줄 · → 하실 일 · 주소 맨 끝) · 충전 주소 platform.claude.com/settings/billing.
+- 시험 «잔액9» 더함 · 전체 통과. 실제 잔액 부족 오류 문구로는 못 쟀다(가짜 오류로만 시험).
+- 고르지 않은 안 — 자동 충전(카드 자동 결제) · 지금처럼 직접 확인.

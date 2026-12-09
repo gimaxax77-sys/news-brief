@@ -15,6 +15,18 @@ MAX_TOKENS = 120
 
 제외표시 = "제외"  # 모델이 이 한 마디만 돌려주면 그 기사는 화면에서 뺍니다.
 
+# --- 잔액 바닥 감지 (2026-12-09 Gim «매번 콘솔 들어가 확인해야 하나» → «바닥나면 알림») ---
+# 잔액을 바로 묻는 공개 API 가 없어, 호출이 «잔액 부족 · 사용 한도»로 거절될 때를 잡습니다.
+# 요약은 덤이라 여기서도 예외를 내보내지 않고, 표시만 남겨 brief.py 가 텔레그램으로 알리게 합니다.
+잔액오류말 = ("credit balance", "usage limits")
+상태 = {"잔액바닥": False}
+
+
+def 살핌(e: Exception) -> None:
+    """API 오류가 잔액 부족 · 사용 한도면 `상태["잔액바닥"]` 을 켭니다."""
+    if any(말 in str(e).lower() for 말 in 잔액오류말):
+        상태["잔액바닥"] = True
+
 # ⛔ 길이 규칙을 아래 요약 지시문에 세게 넣으면 **판정까지 조여집니다.**
 #    2026-08-08 실측(같은 기사 30건) — 「50자를 넘기지 않는다」를 넣자 분야 밖 판정이
 #    8건 → 15건으로 늘었고, 그중 5건은 우리 분야인데 잘못 뺀 것이었습니다
@@ -129,6 +141,7 @@ def 핫뉴스(기사: list[dict], 몇건: int) -> list[dict]:
         비용 = (m.usage.input_tokens / 1e6 * 단가["in"]
               + m.usage.output_tokens / 1e6 * 단가["out"])
     except Exception as e:
+        살핌(e)
         print(f"  (핫뉴스 선별 실패, 보도 수 순으로 대신합니다: {e})")
         return 후보[:몇건]
 
@@ -240,6 +253,7 @@ def 화제묶기(기사: list[dict]) -> dict:
         잰것["비용"] = (m.usage.input_tokens / 1e6 * 값["in"]
                      + m.usage.output_tokens / 1e6 * 값["out"])
     except Exception as e:
+        살핌(e)
         print(f"  (화제 묶기 실패, 접지 않고 그대로 둡니다: {e})")
         return 잰것
     잰것["화제"] = 화제읽기(답, 후보)
@@ -316,6 +330,7 @@ def 제목옮기기(기사: list[dict], path: str = 제목캐시) -> dict:
                             캐시[묶음[k]["fp"]] = m.group(2).strip()
                             잰것["새로"] += 1
         except Exception as e:
+            살핌(e)
             print(f"  (제목 번역 실패, 원문 그대로 둡니다: {e})")
 
     for g in 기사:
@@ -445,6 +460,7 @@ def 채우기(기사: list[dict], path: str = CACHE) -> dict:
             try:
                 fp, 글, i, o, 줄였다 = fut.result()
             except Exception as e:
+                살핌(e)
                 잰것["실패"] += 1
                 if 잰것["실패"] == 1:      # 같은 오류가 100줄 찍히지 않게 첫 건만 남깁니다
                     print(f"  (요약 실패: {e})")

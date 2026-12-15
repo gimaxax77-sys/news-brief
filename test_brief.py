@@ -566,6 +566,31 @@ try:
         가짜모듈.Anthropic = lambda *a, _c=_가짜(답), **k: _c
         _sys.modules["anthropic"] = 가짜모듈
         assert len(summarize.핫뉴스(후보2, 2)) == 기대, 메시지
+    # 이미 알린 것을 함께 보여 준다 — 같은 사건 하루 세 번 알림 막기(12-15 Gim)
+    for 말 in ("이미 알린 것", "새로 벌어진 일"):
+        assert 말 in summarize.핫지시, f"핫뉴스 기준에서 '{말}' 이 빠졌습니다"
+    _본 = _가짜("2|둘이 중요하다")
+    가짜모듈 = _types.ModuleType("anthropic")
+    setattr(가짜모듈, "Anthropic", lambda *a, **k: _본)
+    _sys.modules["anthropic"] = 가짜모듈
+    summarize.핫뉴스(후보2, 2, ["스카이 공개 (OpenAI launches Skydive)"])
+    summarize.핫뉴스(후보2, 2)
+    보낸글 = [c["messages"][0]["content"] for c in _본.messages.부른것]
+    assert "이미 알린 것" in 보낸글[0] and "A1. 스카이 공개 (OpenAI launches Skydive)" in 보낸글[0], \
+        "알린 목록이 모델에 안 갔습니다"
+    assert "이미 알린 것" not in 보낸글[1], "알린 것이 없는데 빈 목록 머리를 붙였습니다"
+    # 모델이 «같은 사건 A번호»를 적은 것은 빼고, «없음» · 세 번째 칸 없는 옛 형식은 그대로 고른다
+    for 답, 기대 in (("1|하나|A2\n2|둘|없음", ["둘"]), ("1|하나|a 1\n2|둘", ["둘"]), ("1|하나|A1", [])):
+        가짜모듈 = _types.ModuleType("anthropic")
+        setattr(가짜모듈, "Anthropic", lambda *a, _c=_가짜(답), **k: _c)
+        _sys.modules["anthropic"] = 가짜모듈
+        골라짐 = [g["title"] for g in summarize.핫뉴스(후보2, 2, ["옛 소식"])]
+        assert 골라짐 == 기대, f"같은 사건 표시를 잘못 읽었습니다: {답!r} → {골라짐}"
+    assert summarize.핫모델 in summarize.화제단가, "핫이슈 모델 단가가 없어 비용 줄이 틀립니다"
+    알림줄 = summarize.알린목록({"a": {"왜": "옛것", "제목": "Old", "at": "2026-12-15T00:05:00+00:00"},
+                             "b": {"왜": "새것", "at": "2026-12-15T02:05:00+00:00"},
+                             "c": {"왜": "", "제목": "", "at": "x"}, "d": "깨진 항목"})
+    assert 알림줄 == ["새것", "옛것 (Old)"], f"알린 목록 줄이 틀렸습니다: {알림줄}"
 finally:
     os.environ.pop("ANTHROPIC_API_KEY", None)
     if 원래모듈 is None:
@@ -754,4 +779,4 @@ assert collect.받기("u", get, _쉼.append).status_code == 503 and len(부름) 
 
 print("통과: 지문3 · 최신만4 · 파싱2 · 신규판정5 · 화면4 · 상한5 · 탭2 · 접기5 · "
       "묶기7 · 제외5 · 설명5 · 요약6 · 판정10 · 야간8 · 핫이슈11 · 뒤로9 · 번역15 · "
-      "줄이기11 · 핫조임7 · 화제16 · 알림1 · 잔액9 · 비용5 · 다시6 · 알린사건5 · 이음9")
+      "줄이기11 · 핫조임7 · 화제16 · 알림1 · 잔액9 · 비용5 · 다시6 · 알린사건5 · 이음9 · 알린목록9")

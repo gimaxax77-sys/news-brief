@@ -89,6 +89,7 @@ def 버릴까(g: dict) -> bool:
     return g.get("summary", "").strip().rstrip(".。") == 제외표시
 
 
+핫모델, 핫노력 = "claude-haiku-5-5", "low"   # 단가는 아래 화제단가 표에서 찾습니다
 후보배수 = 3   # 알릴 건수의 몇 배를 후보로 올릴지. 넓게 주고 모델이 고르게 합니다.
 후보상한 = 18  # 그래도 이보다 많이는 안 넣습니다. 입력이 커지면 값이 올라갑니다.
 
@@ -108,19 +109,28 @@ def 버릴까(g: dict) -> bool:
     "- 의견·칼럼·리뷰·할인 정보.\n"
     "- 같은 사건이 여럿이면 가장 구체적인 하나만.\n"
     "\n"
+    "\n"
+    "「이미 알린 것」(A번호)이 주어지면, 고른 기사마다 그중 **같은 사건**이 있는지 세 번째 칸에 적는다.\n"
+    "- 제목 · 매체 · 언어 · 관점(국내 시사점 · 해설 · 성능 소개 · 후기)이 달라도 같은 사건이면 그 A번호.\n"
+    "- 그 사건에서 나중에 새로 벌어진 일(사고 · 결정 확정 · 피해나 거래 규모가 바뀜)이면 «없음».\n"
+    "  출시 · 발표 때 나온 성능 · 속도 · 가격 수치는 새로 벌어진 일이 아니다.\n"
+    "- 같은 사건이 없으면 «없음».\n"
+    "\n"
     "출력 형식 — 고른 것마다 한 줄씩, 다른 말은 붙이지 않는다.\n"
-    "번호|왜 지금 중요한지 25자 이내\n"
+    "번호|왜 지금 중요한지 25자 이내|같은 사건 A번호 또는 없음\n"
     "보기)\n"
-    "3|국내 폴더블 사전판매 최다 기록\n"
-    "7|정부가 AI 전담 조직을 처음 만든다"
+    "3|국내 폴더블 사전판매 최다 기록|없음\n"
+    "7|정부가 AI 전담 조직을 처음 만든다|A2"
 )
 
 
-def 핫뉴스(기사: list[dict], 몇건: int) -> list[dict]:
+def 핫뉴스(기사: list[dict], 몇건: int, 알린: list[str] | None = None) -> list[dict]:
     """알릴 기사를 골라 돌려줍니다. 고른 이유는 `g["왜"]` 에 담깁니다.
 
     ① 다룬 매체 수(`dup`)로 후보를 좁히고 ② 모델이 그중에서 고릅니다.
     ①만 쓰면 **보도자료 도배가 1위를 차지합니다**(2026-08-04: 카카오게임즈 MOU 12건).
+    `알린` — 지난 12시간에 이미 알린 것 한 줄씩. 같은 사건을 또 알리지 않게 모델에 함께 보여 줍니다
+    (12-15 Gim: 스카이다이브가 하루 세 번 · 맥쿼리 두 번 — 옛 기사가 피드에서 빠지거나 묶음이 갈려 묶음만으로는 못 막음).
     """
     후보 = sorted(기사, key=lambda g: (-g.get("dup", 1), g["title"]))[
         :min(후보상한, 몇건 * 후보배수)]
@@ -132,38 +142,52 @@ def 핫뉴스(기사: list[dict], 몇건: int) -> list[dict]:
           for i, g in enumerate(후보)]
     try:
         import anthropic
+        # 핫이슈는 화제 묶기와 같은 Haiku 5.5(생각 low) — 12-15 같은 후보 대조: Haiku 4.5 는 진짜 후속
+        # (해킹 피해 80→210곳)을 «같은 사건»으로 적어 3번 중 2번 뺐고, 5.5 는 3번 모두 남기고 이미 알린 것은 다 뺐다. 값도 약 0.4배.
+        덧: dict = {"output_config": {"effort": 핫노력}} if 핫노력 else {}
         m = anthropic.Anthropic().messages.create(
-            model=MODEL, max_tokens=400, system=핫지시,
+            model=핫모델, max_tokens=4000, system=핫지시, **덧,
             messages=[{"role": "user",
                        "content": f"후보 {len(후보)}건 중 최대 {몇건}건을 골라라.\n\n"
-                                  + "\n".join(줄)}])
+                                  + "\n".join(줄)
+                                  + ("\n\n이미 알린 것(지난 12시간):\n"
+                                     + "\n".join(f"A{j+1}. {a}" for j, a in enumerate(알린))
+                                     if 알린 else "")}])
         답 = "".join(b.text for b in m.content if b.type == "text")
         # 이 호출은 로그에 값이 안 찍혀 **월 비용 집계에서 통째로 빠져 있었습니다**(2026-08-08).
-        비용 = (m.usage.input_tokens / 1e6 * 단가["in"]
-              + m.usage.output_tokens / 1e6 * 단가["out"])
+        값 = 화제단가.get(핫모델, 단가)
+        비용 = (m.usage.input_tokens / 1e6 * 값["in"]
+              + m.usage.output_tokens / 1e6 * 값["out"])
         상태["핫비용"] += 비용
     except Exception as e:
         살핌(e)
         print(f"  (핫뉴스 선별 실패, 보도 수 순으로 대신합니다: {e})")
         return 후보[:몇건]
 
-    고른것 = []
+    고른것, 겹친것 = [], 0
     for 줄하나 in 답.splitlines():
-        번호, _, 왜 = 줄하나.partition("|")
+        번호, _, 나머지 = 줄하나.partition("|")
+        왜, _, 겹침 = 나머지.partition("|")
         숫자 = re.match(r"\s*(\d+)", 번호)
         if not 숫자:
             continue
         i = int(숫자.group(1)) - 1
         if 0 <= i < len(후보) and 후보[i] not in 고른것:
+            # 이미 알린 사건이라고 스스로 적은 것은 뺍니다 — 모델이 비교를 적게 하면 지시만 줄 때보다 덜 흔들립니다
+            # (12-15 같은 후보 대조: 지시만 → 스카이다이브 · 맥쿼리 · 해킹이 번갈아 다시 뽑힘).
+            if 알린 and re.match(r"\s*A\s*\d", 겹침, re.I):
+                겹친것 += 1
+                continue
             후보[i]["왜"] = 왜.strip()
             고른것.append(후보[i])
     # ⛔ 0건을 순위대로 채우면 안 됩니다 — 지시문이 「없으면 하나도 고르지 않는다」를
     #    허용하므로 0건은 정상입니다. 채워 넣으면 조인 것이 도로아미타불이 됩니다.
     #    다만 답에 번호가 있는데 하나도 못 읽었다면 형식이 어긋난 것이라 순위로 갑니다.
-    if not 고른것 and re.search(r"\d", 답):
+    if not 고른것 and not 겹친것 and re.search(r"\d", 답):
         print(f"  핫뉴스: 후보 {len(후보)}건 → 형식이 어긋나 순위대로 {몇건}건 · ${비용:.4f}")
         return 후보[:몇건]
-    print(f"  핫뉴스: 후보 {len(후보)}건 → {len(고른것[:몇건])}건 골랐습니다 · ${비용:.4f}")
+    print(f"  핫뉴스: 후보 {len(후보)}건 → {len(고른것[:몇건])}건 골랐습니다"
+          + (f" · 이미 알린 사건 {겹친것}건 뺌" if 겹친것 else "") + f" · ${비용:.4f}")
     return 고른것[:몇건]
 
 
@@ -456,6 +480,18 @@ def 지난핫(path: str = 핫캐시) -> dict:
         return {}
 
 
+def 알린목록(지난: dict) -> list[str]:
+    """이미 알린 핫이슈를 «이유 (원제목)» 한 줄씩. 최근 것부터입니다."""
+    줄 = []
+    for v in sorted((v for v in 지난.values() if isinstance(v, dict)),
+                    key=lambda v: str(v.get("at", "")), reverse=True):
+        왜, 제목 = str(v.get("왜", "")).strip(), str(v.get("제목", "")).strip()
+        글 = f"{왜} ({제목})" if 왜 and 제목 else (왜 or 제목)
+        if 글:
+            줄.append(글)
+    return 줄
+
+
 def 알린사건빼기(후보: list[dict], 기사: list[dict], 지난: dict) -> list[dict]:
     """이미 핫이슈로 알린 기사와 같은 화제 묶음에 든 후보를 뺍니다(12-15 Gim).
 
@@ -480,7 +516,7 @@ def 핫기록(고른것: list[dict], 지금: dt.datetime, path: str = 핫캐시)
 
     for g in 고른것:
         쌓인것[g["fp"]] = {"왜": g.get("왜", "") or g.get("summary", ""),
-                          "at": 지금.isoformat()}
+                          "제목": g.get("title", ""), "at": 지금.isoformat()}
     기준 = 지금 - dt.timedelta(hours=핫유지)
     남길 = {}
     for fp, v in 쌓인것.items():

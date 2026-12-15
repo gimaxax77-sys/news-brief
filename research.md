@@ -17,23 +17,8 @@
 - `test_brief.py` — 옛 분야 이름을 새 이름으로. **20묶음 통과.**
 
 ### 소스 확인 (11-16, `한소스()` 로 접속)
-- 살아 있음: The Decoder 10 · AI타임스 25 · GeekNews 20 · 요즘IT 25 · r/vibecoding 25 · Simon Willison 9 · Latent Space 1 · 구글뉴스 «바이브코딩» 21(전부 주제 맞음).
-- 0건(3일 안 새 글 없음이거나 죽음, 구별 안 함): GitHub blog AI · DeepMind · Anthropic 커뮤니티 피드 · One Useful Thing · Ben's Bites · MIT TR AI · Cursor changelog · Gemini CLI 릴리스.
-- 오류: r/ClaudeAI HTTP 429 · hnrss 검색 502. 넣지 않았다.
-
-### 무과금 수집 실측 (같은 날 1회)
-- 총 **324건**(실패 0) — AI·클로드 80 · 바이브코딩 88 · IT이슈 156. 옛 장르 약 240건보다 **35% 많다.**
-- 그래서 옛 실측 월 $5~8.4 를 그대로 쓰면 낮다. 같은 비율이면 **월 $7~11 추정**(켠 뒤 사흘치로 다시 잴 것).
-- ⚠ 바이브코딩 칸 잡음 — GeekNews 는 일반 개발 뉴스(Linux rc · 나스닥 선물 Show GN)가 섞인다. 판정면제에 안 넣었으니 요약 단계 판정이 거른다.
-  구글뉴스 «바이브코딩»은 금융 · 기업 기사지만 모두 바이브코딩 언급이 있었다.
-
-### 확인 못 한 것
-- 11월분 Ultra 크레딧 잔액(콘솔 로그인 필요).
-- 요약 판정이 새 기준으로 무엇을 거르는지 — API 를 안 불렀다(켤 때 첫 회차 로그 «분야밖 N건» 으로 본다).
-- 화면 탭 넷이 360px 한 줄에 드는지 — 페이지를 다시 만들지 않았다(옛 탭 다섯보다 적어 넘칠 일은 없다고 본다, 실측 아님).
-
-### 켜는 법 (Gim 이 말씀하시면)
-`Enable-ScheduledTask -TaskName 'AXdata_NewsBrief'` 후 `run_brief.bat` 1회 → 페이지 갱신 · 텔레그램 확인 · `schtasks /query` 로 Next Run Time 확인.
+- 0건으로 안 넣은 곳: GitHub blog AI · DeepMind · Anthropic 커뮤니티 · One Useful Thing · Ben's Bites · MIT TR AI · Cursor changelog · Gemini CLI. 오류: r/ClaudeAI 429 · hnrss 검색 502.
+- 무과금 수집 324건(옛 장르보다 35% 많음). GeekNews 는 일반 개발 글이 섞여 요약 판정이 거른다.
 
 ## 2026-11-17 재개 (Gim 지시 · 루트 세션)
 
@@ -95,3 +80,9 @@
 - 11-17 세션 «15 뉴스 브리핑 새 장르로 다시 켜기»는 Gim 말씀(«정리해»)으로 보관함. 그 세션이 남긴 넷 — 구글뉴스 429(검색이 9개 → 1개로 줄어 사라짐) · 하루 비용(이 절) · 소스 잡음(12-09 출처 교체) · 기록 가지치기(지금 91줄) — 모두 끝남.
 - 남은 것: 매 회 «실패 1~2개»가 나오는데 로그에 소스 이름이 안 남는다(collect.py 모으기는 이름을 돌려주지만 brief.py 가 수만 찍음).
 - 12-13 Gim «지금 고쳐» → brief.py 가 실패가 있으면 «실패 소스: 이름(오류) · …» 한 줄을 더 찍음. 19:40 수집만 돌렸을 때는 Hacker News(ConnectTimeout).
+
+## 2026-12-15 소스 한 번 더 부르기 (Gim «지금 고쳐»)
+- 12-14 09:05~12-15 09:05 9회 중 8회 Hacker News 실패(502 3건 · 시간 초과 6건) · 그 밖 소스 0회. 둘 다 hnrss.org.
+- collect.받기: 5xx · 시간 초과 · 접속 오류면 5초 쉬고 한 번만 더(기다림 15→30초). 404 · 403 은 그대로. 시험 «다시6».
+- 직접 두드림(10:30): 같은 hnrss 주소가 502 · 성공 · 시간 초과를 오감 — 주소 탓이 아니라 서버가 들쭉날쭉. «Claude OR Anthropic» 은 한 번 더 불러 받아짐. 주소는 안 바꿈.
+- 대안 기록: HN 공식 검색(hn.algolia.com API)은 6번 모두 200 · 1초 안팎. 다만 RSS 가 아니라 JSON 이라 파서를 따로 써야 함 — 다시 부르기로도 자주 빠지면 그때 검토.

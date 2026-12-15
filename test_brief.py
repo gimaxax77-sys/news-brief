@@ -634,6 +634,41 @@ with tempfile.TemporaryDirectory() as 임시:
         f"한 줄 모양이 명세와 다릅니다: {줄[0]}"
 assert "credit_spend.jsonl" in open(".gitignore", encoding="utf-8").read(), "비용 파일이 저장소에 올라갑니다"
 
+# --- 다시 부르기(12-15 Gim): 5xx · 시간 초과 · 접속 오류면 한 번만 더, 4xx 는 그대로 ---
+import requests as _rq  # noqa: E402
+
+
+class _응답:
+    def __init__(self, 코드):
+        self.status_code = 코드
+
+
+def _차례get(*차례):
+    """차례대로 응답(숫자) 또는 예외를 내는 get 과 부른 횟수를 돌려줍니다."""
+    부름 = []
+
+    def get(url, headers=None, timeout=None):
+        부름.append(timeout)
+        x = 차례[len(부름) - 1]
+        if isinstance(x, Exception):
+            raise x
+        return _응답(x)
+    return get, 부름
+
+
+_쉼 = []
+get, 부름 = _차례get(200)
+assert collect.받기("u", get, _쉼.append).status_code == 200 and len(부름) == 1 and not _쉼, "성공인데 또 불렀습니다"
+get, 부름 = _차례get(502, 200)
+assert collect.받기("u", get, _쉼.append).status_code == 200 and len(부름) == 2, "502 뒤에 다시 부르지 않았습니다"
+assert _쉼 == [collect.다시쉼] and 부름[1] > 부름[0], "다시 부를 때 쉬지 않거나 기다림을 늘리지 않았습니다"
+get, 부름 = _차례get(_rq.ConnectTimeout(), 200)
+assert collect.받기("u", get, _쉼.append).status_code == 200 and len(부름) == 2, "시간 초과 뒤에 다시 부르지 않았습니다"
+get, 부름 = _차례get(404)
+assert collect.받기("u", get, _쉼.append).status_code == 404 and len(부름) == 1, "404 인데 또 불렀습니다"
+get, 부름 = _차례get(502, 503)
+assert collect.받기("u", get, _쉼.append).status_code == 503 and len(부름) == 2, "두 번 넘게 불렀습니다"
+
 print("통과: 지문3 · 최신만4 · 파싱2 · 신규판정5 · 화면4 · 상한5 · 탭2 · 접기5 · "
       "묶기7 · 제외5 · 설명5 · 요약6 · 판정10 · 야간8 · 핫이슈11 · 뒤로9 · 번역15 · "
-      "줄이기11 · 핫조임7 · 화제12 · 알림1 · 잔액9 · 비용5")
+      "줄이기11 · 핫조임7 · 화제12 · 알림1 · 잔액9 · 비용5 · 다시6")

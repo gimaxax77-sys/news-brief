@@ -8,6 +8,7 @@ import html
 import json
 import os
 import re
+import time
 import xml.etree.ElementTree as ET
 
 import requests
@@ -146,10 +147,29 @@ def 최신만(기사: list[dict], 상한: int = PER_SOURCE_MAX,
     return 산것[:상한]
 
 
+다시쉼 = 5   # 초. 한 번 더 부르기 전에 쉬는 시간
+
+
+def 받기(url: str, get=requests.get, 쉬기=time.sleep):
+    """한 번 받아 봅니다. 서버 오류(5xx) · 시간 초과 · 접속 오류면 잠깐 쉬고 한 번만 더 부릅니다.
+
+    2026-12-14~15 실측: Hacker News(hnrss.org)가 9회 중 8회 실패 — 502 3건 · 시간 초과 6건(12-15 Gim «지금 고쳐»).
+    404 · 403 처럼 주소 · 차단 문제는 다시 불러도 같으니 그대로 돌려줍니다.
+    """
+    try:
+        r = get(url, headers=HDR, timeout=TIMEOUT)
+        if r.status_code < 500:
+            return r
+    except (requests.Timeout, requests.ConnectionError):
+        pass
+    쉬기(다시쉼)
+    return get(url, headers=HDR, timeout=TIMEOUT * 2)
+
+
 def 한소스(항목) -> tuple[str, str, list[dict], str]:
     분야, 이름, url = 항목
     try:
-        r = requests.get(url, headers=HDR, timeout=TIMEOUT)
+        r = 받기(url)
         if r.status_code != 200:
             return 분야, 이름, [], f"HTTP {r.status_code}"
         기사들 = 최신만(파싱(r.content))

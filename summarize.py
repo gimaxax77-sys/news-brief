@@ -355,6 +355,27 @@ def 제목옮기기(기사: list[dict], path: str = 제목캐시) -> dict:
 핫표시 = 10           # 화면에 한꺼번에 보일 최대 건수
 
 
+def 지난핫(path: str = 핫캐시) -> dict:
+    """지난 실행까지 쌓인 핫이슈({지문: {...}})를 읽기만 합니다. 없거나 깨졌으면 빈 것입니다."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            v = json.load(f)
+        return v if isinstance(v, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def 알린사건빼기(후보: list[dict], 기사: list[dict], 지난: dict) -> list[dict]:
+    """이미 핫이슈로 알린 기사와 같은 화제 묶음에 든 후보를 뺍니다(12-15 Gim).
+
+    같은 사건의 새 기사가 또 뽑혀 알림이 두 번 갔습니다(스카이다이브 9시 · 11시).
+    모델에게 새로 묻지 않고 화면에 쓰는 묶음을 그대로 씁니다 — 뺀 기사는 제 칸에 NEW 로 남고,
+    다른 사건(후속 사고 등)은 다른 묶음이라 빠지지 않습니다.
+    """
+    알린묶음 = {g["화제"] for g in 기사 if g["fp"] in 지난 and g.get("화제")}
+    return [g for g in 후보 if g.get("화제") not in 알린묶음]
+
+
 def 핫기록(고른것: list[dict], 지금: dt.datetime, path: str = 핫캐시) -> dict:
     """이번에 고른 핫뉴스를 쌓고, 오래된 것은 버린 뒤 전체를 돌려줍니다.
 

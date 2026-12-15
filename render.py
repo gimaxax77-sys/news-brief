@@ -318,10 +318,19 @@ def 만들기(기사: list[dict], 새것: set, 실패: list[str], 갱신: dt.dat
 
     # 핫이슈를 맨 위에 둡니다. 알림으로 이미 나간 것과 같은 목록이라 따로 부르지 않습니다.
     # 원래 분야 칸에도 그대로 남깁니다 — 여기서 빼면 분야 탭을 눌렀을 때 큰 뉴스가 사라집니다.
+    핫 = 핫 or {}
     핫목록 = []
     if 핫:
-        핫목록 = sorted((g for g in 기사 if g["fp"] in 핫),
-                      key=lambda g: 핫[g["fp"]].get("at", ""), reverse=True)[:핫표시]
+        # 같은 화제 묶음(같은 사건)은 가장 최근에 뽑힌 한 줄만 둡니다(12-15 Gim).
+        본묶음 = set()
+        for g in sorted((g for g in 기사 if g["fp"] in 핫),
+                        key=lambda g: 핫[g["fp"]].get("at", ""), reverse=True):
+            묶음키 = g.get("화제")
+            if 묶음키 and 묶음키 in 본묶음:
+                continue
+            본묶음.add(묶음키)
+            핫목록.append(g)
+        핫목록 = 핫목록[:핫표시]
     if 핫목록:
         속 = "".join(_기사(g, 새것, 숨김=i >= 본문상한, 분야덮기=핫이슈,
                           한줄=핫[g["fp"]].get("왜"))

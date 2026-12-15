@@ -603,6 +603,57 @@ assert _요.화제모델 in _요.화제단가, "화제 모델 단가가 없어 �
 os.environ.pop("ANTHROPIC_API_KEY", None)
 assert _요.화제묶기(화제들)["화제"] == 0 and "화제" not in 화제들[0], "키가 없으면 지난 화제를 지우고 그대로 둬야 합니다"
 
+# 직전 1회만 이어 쓰기(12-15 Gim) — 모델이 같은 사건을 둘로 갈라도 직전 실행에 같이 묶였으면 한 묶음
+이음 = [기사(f"스카이 {i}", 분야="AI·클로드") for i in range(5)]
+for g in 이음:
+    g["fp"] = collect.지문(g)
+지난 = [["스카이", [이음[0]["fp"], 이음[2]["fp"], "사라진지문"]], ["깨진 기록"], ["한 건만", [이음[4]["fp"], "없음"]]]
+assert _요.화제읽기("오픈AI 스카이|1,2\nChatGPT 화면|3,4", 이음, 지난) == 1, "직전 묶음으로 두 묶음을 못 이었습니다"
+assert all(g["화제"] == ("오픈AI 스카이", 1) for g in 이음[:4]) and "화제" not in 이음[4], \
+    "이은 묶음 이름 · 식구가 틀렸거나 지금 1건뿐인 지난 묶음을 묶었습니다"
+for g in 이음:
+    g.pop("화제", None)
+assert _요.화제읽기("오픈AI 스카이|1,2\nChatGPT 화면|3,4", 이음) == 2, "지난 기록이 없으면 모델 묶음 그대로여야 합니다"
+for g in 이음:
+    g.pop("화제", None)
+assert _요.화제읽기("", 이음, [["옛 묶음", [이음[3]["fp"], 이음[4]["fp"]]]]) == 1 and 이음[3]["화제"][0] == "옛 묶음", \
+    "모델이 이번에 안 묶어도 직전에 묶인 기사는 이어야 합니다"
+# 기록엔 모델이 낸 묶음만 남아, 잘못 묶인 것은 다음 한 번까지만 이어진다
+_원 = _sys.modules.get("anthropic")
+os.environ["ANTHROPIC_API_KEY"] = "테스트용"
+try:
+    _모델답 = []
+
+    class _묶는모델:
+        class messages:
+            @staticmethod
+            def create(**kw):
+                return _types.SimpleNamespace(
+                    content=[_types.SimpleNamespace(type="text", text=_모델답.pop(0))],
+                    usage=_types.SimpleNamespace(input_tokens=10, output_tokens=5))
+    _m = _types.ModuleType("anthropic")
+    setattr(_m, "Anthropic", lambda *a, **k: _묶는모델())
+    _sys.modules["anthropic"] = _m
+    with tempfile.TemporaryDirectory() as 임시:
+        tp = os.path.join(임시, "topics.json")
+        _모델답 += ["가|1,2", "나|2,3", ""]
+        첫 = _요.화제묶기(이음, tp)
+        assert (첫["화제"], 첫["합침"], 첫["더묶임"]) == (1, 0, 0), f"기록 없는 첫 실행이 틀렸습니다: {첫}"
+        둘 = _요.화제묶기(이음, tp)
+        assert 둘["화제"] == 1 and 둘["더묶임"] == 1 and 이음[0].get("화제") == 이음[2].get("화제") == ("나", 1), \
+            f"직전 «가» 와 이번 «나» 가 안 이어졌습니다: {둘}"
+        assert _요.지난화제(tp) == [["나", [이음[1]["fp"], 이음[2]["fp"]]]], "기록에 이은 결과까지 남겼습니다"
+        셋 = _요.화제묶기(이음, tp)
+        assert 셋["화제"] == 1 and "화제" not in 이음[0] and 이음[1]["화제"] == 이음[2]["화제"], \
+            "두 번 전 묶음(«가»)까지 이어졌습니다 — 직전 한 번만이어야 합니다"
+        assert _요.지난화제(tp) == [] and _요.지난화제(os.path.join(임시, "없음.json")) == []
+finally:
+    os.environ.pop("ANTHROPIC_API_KEY", None)
+    if _원 is None:
+        _sys.modules.pop("anthropic", None)
+    else:
+        _sys.modules["anthropic"] = _원
+
 # --- 잔액 바닥(12-09 Gim «바닥나면 알림»): 잔액 · 한도 오류만 표시하고, 알림은 하루 한 번 ---
 _요.상태["잔액바닥"] = False
 _요.살핌(RuntimeError("Error code: 500 - overloaded"))
@@ -703,4 +754,4 @@ assert collect.받기("u", get, _쉼.append).status_code == 503 and len(부름) 
 
 print("통과: 지문3 · 최신만4 · 파싱2 · 신규판정5 · 화면4 · 상한5 · 탭2 · 접기5 · "
       "묶기7 · 제외5 · 설명5 · 요약6 · 판정10 · 야간8 · 핫이슈11 · 뒤로9 · 번역15 · "
-      "줄이기11 · 핫조임7 · 화제16 · 알림1 · 잔액9 · 비용5 · 다시6 · 알린사건5")
+      "줄이기11 · 핫조임7 · 화제16 · 알림1 · 잔액9 · 비용5 · 다시6 · 알린사건5 · 이음9")

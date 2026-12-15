@@ -210,16 +210,12 @@ def _화제글(g: dict) -> str:
     return (g.get("summary") or g.get("ko") or g["title"]).strip()
 
 
-def 화제읽기(답: str, 후보: list[dict]) -> int:
-    """모델 답을 읽어 `g["화제"] = (이름, 번호)` 를 답니다. 묶인 화제 수를 돌려줍니다.
+화제기록 = "topics.json"   # 직전 실행에서 모델이 낸 묶음 {"묶음": [[이름, [지문, …]], …]}
 
-    한 기사가 두 화제에 나오면 먼저 나온 화제에 둡니다.
-    분야가 섞이면 식구가 가장 많은 분야(같으면 분야순서 앞) 한 칸으로 모읍니다 — 같은 사건이 두 칸에
-    따로 나오지 않게(12-15 Gim «다른 칸 같은 사건 한 칸만» · 실측: 오픈AI 스카이다이브가 AI · 바이브코딩 두 칸에).
-    """
-    from sources import 분야순서
-    순 = {t: i for i, t in enumerate(분야순서)}
-    쓴것, 화제수 = set(), 0
+
+def _화제풀기(답: str, 후보: list[dict]) -> list[tuple[str, list[int]]]:
+    """모델 답을 [(이름, [후보 자리, …]), …] 로 풉니다. 한 기사가 두 화제에 나오면 먼저 나온 화제에 둡니다."""
+    쓴것, 묶음들 = set(), []
     for 줄 in 답.splitlines():
         이름, 칸, 번호들 = 줄.rpartition("|")
         if not 칸:
@@ -228,23 +224,108 @@ def 화제읽기(답: str, 후보: list[dict]) -> int:
         식구 = []
         for n in re.findall(r"\d+", 번호들):
             i = int(n) - 1
-            if 0 <= i < len(후보) and i not in 쓴것:
+            if 0 <= i < len(후보) and i not in 쓴것 and i not in 식구:
                 식구.append(i)
         if len(식구) < 2:
             continue
+        쓴것.update(식구)
+        묶음들.append((이름, 식구))
+    return 묶음들
+
+
+def _이어붙이기(묶음들: list[tuple[str, list[int]]], 후보: list[dict],
+              지난: list) -> list[tuple[str, list[int]]]:
+    """직전 실행의 묶음을 이번 묶음에 잇습니다(12-15 Gim «직전 1회만 이어 쓰기»).
+
+    모델이 실행마다 묶음을 새로 짜서 같은 사건이 갈렸습니다(스카이다이브: 11:05 한 묶음 → 13:05 두 묶음).
+    직전 실행에서 같이 묶였던 기사가 지금도 있으면 한 묶음으로 둡니다. 기록에는 **모델이 낸 묶음만** 남기므로
+    (이은 결과는 안 남김) 잘못 묶인 것은 다음 실행 한 번까지만 이어집니다.
+    """
+    자리 = {g["fp"]: i for i, g in enumerate(후보) if g.get("fp")}
+    부모 = list(range(len(후보)))
+
+    def 뿌리(i: int) -> int:
+        while 부모[i] != i:
+            부모[i] = 부모[부모[i]]
+            i = 부모[i]
+        return i
+
+    def 잇기(식구: list[int]) -> None:
+        for i in 식구[1:]:
+            부모[뿌리(i)] = 뿌리(식구[0])
+
+    지난것 = []
+    for 하나 in 지난 or []:
+        try:
+            이름, 지문들 = 하나
+            식구 = list(dict.fromkeys(자리[f] for f in 지문들 if f in 자리))
+        except (TypeError, ValueError):
+            continue   # 모양이 깨진 기록은 버립니다
+        if len(식구) >= 2:
+            지난것.append((str(이름), 식구))
+    for _, 식구 in 묶음들 + 지난것:
+        잇기(식구)
+
+    # 이름은 이번 모델 묶음을 먼저, 없으면 지난 이름. 순서도 이번 것 먼저입니다.
+    이름표, 순서 = {}, []
+    for 이름, 식구 in 묶음들 + 지난것:
+        r = 뿌리(식구[0])
+        if r not in 이름표:
+            이름표[r] = 이름
+            순서.append(r)
+    모임 = collections.defaultdict(list)
+    for i in range(len(후보)):
+        모임[뿌리(i)].append(i)
+    return [(이름표[r], 모임[r]) for r in 순서 if len(모임[r]) >= 2]
+
+
+def 지난화제(path: str = 화제기록) -> list:
+    try:
+        with open(path, encoding="utf-8") as f:
+            v = json.load(f).get("묶음", [])
+        return v if isinstance(v, list) else []
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def 화제저장(묶음들: list[tuple[str, list[int]]], 후보: list[dict], path: str = 화제기록) -> None:
+    """이번 실행에서 **모델이 낸** 묶음만 지문으로 남깁니다(이은 결과는 남기지 않음)."""
+    남길 = [[이름, [후보[i]["fp"] for i in 식구 if 후보[i].get("fp")]] for 이름, 식구 in 묶음들]
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"묶음": 남길}, f, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def 화제읽기(답: str, 후보: list[dict], 지난: list | None = None) -> int:
+    """모델 답을 읽어 `g["화제"] = (이름, 번호)` 를 답니다. 묶인 화제 수를 돌려줍니다.
+
+    한 기사가 두 화제에 나오면 먼저 나온 화제에 둡니다. `지난` 이 있으면 직전 실행의 묶음을 잇습니다.
+    분야가 섞이면 식구가 가장 많은 분야(같으면 분야순서 앞) 한 칸으로 모읍니다 — 같은 사건이 두 칸에
+    따로 나오지 않게(12-15 Gim «다른 칸 같은 사건 한 칸만» · 실측: 오픈AI 스카이다이브가 AI · 바이브코딩 두 칸에).
+    """
+    from sources import 분야순서
+    순 = {t: i for i, t in enumerate(분야순서)}
+    묶음들 = _화제풀기(답, 후보)
+    if 지난:
+        묶음들 = _이어붙이기(묶음들, 후보, 지난)
+    화제수 = 0
+    for 이름, 식구 in 묶음들:
         셈 = collections.Counter(후보[i]["topic"] for i in 식구)
         분야 = min(셈, key=lambda t: (-셈[t], 순.get(t, len(순))))
         화제수 += 1
         for i in 식구:
-            쓴것.add(i)
             후보[i]["topic"] = 분야
             후보[i]["화제"] = (이름, 화제수)
     return 화제수
 
 
-def 화제묶기(기사: list[dict]) -> dict:
-    """같은 화제 기사에 `g["화제"]` 를 답니다. 실패하면 아무것도 안 달고 화면은 그대로 돕니다."""
-    잰것 = {"화제": 0, "접힘": 0, "비용": 0.0}
+def 화제묶기(기사: list[dict], path: str = 화제기록) -> dict:
+    """같은 화제 기사에 `g["화제"]` 를 답니다. 실패하면 아무것도 안 달고 화면은 그대로 돕니다.
+
+    직전 실행의 묶음(`path`)을 이어 쓰고, 이번 모델 묶음을 `path` 에 남깁니다.
+    """
+    잰것 = {"화제": 0, "접힘": 0, "비용": 0.0, "합침": 0, "더묶임": 0}
     for g in 기사:
         g.pop("화제", None)
     후보 = 기사[:화제상한]
@@ -265,8 +346,18 @@ def 화제묶기(기사: list[dict]) -> dict:
         살핌(e)
         print(f"  (화제 묶기 실패, 접지 않고 그대로 둡니다: {e})")
         return 잰것
-    잰것["화제"] = 화제읽기(답, 후보)
-    잰것["접힘"] = sum(1 for g in 후보 if g.get("화제")) - 잰것["화제"]
+    모델묶음 = _화제풀기(답, 후보)
+    잰것["화제"] = 화제읽기(답, 후보, 지난화제(path))
+    묶인수 = sum(1 for g in 후보 if g.get("화제"))
+    잰것["접힘"] = 묶인수 - 잰것["화제"]
+    # 직전 묶음을 이어서 생긴 차이 — 모델 묶음끼리 합쳐진 수 · 모델은 안 묶었는데 이어서 묶인 기사 수
+    모델자리 = [i for _, 식구 in 모델묶음 for i in 식구]
+    잰것["합침"] = len(모델묶음) - len({후보[i]["화제"] for i in 모델자리})
+    잰것["더묶임"] = 묶인수 - len(모델자리)
+    try:
+        화제저장(모델묶음, 후보, path)
+    except OSError as e:
+        print(f"  (화제 기록 저장 실패 — 다음 실행은 잇지 않고 새로 묶습니다: {e})")
     return 잰것
 
 

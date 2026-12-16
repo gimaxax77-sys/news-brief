@@ -743,6 +743,7 @@ with tempfile.TemporaryDirectory() as 임시:
 assert "credit_spend.jsonl" in open(".gitignore", encoding="utf-8").read(), "비용 파일이 저장소에 올라갑니다"
 
 # --- 다시 부르기(12-15 Gim): 5xx · 시간 초과 · 접속 오류면 한 번만 더, 4xx 는 그대로 ---
+import json  # noqa: E402
 import requests as _rq  # noqa: E402
 
 
@@ -777,6 +778,27 @@ assert collect.받기("u", get, _쉼.append).status_code == 404 and len(부름) 
 get, 부름 = _차례get(502, 503)
 assert collect.받기("u", get, _쉼.append).status_code == 503 and len(부름) == 2, "두 번 넘게 불렀습니다"
 
+# --- 해커뉴스(12-16 Gim «검색도 알골리아로»): 알골리아 JSON 읽기 · 공식 RSS 의 «Comments» 설명 버리기 ---
+_알 = json.dumps({"hits": [
+    {"title": "Claude  ships X", "url": "https://ex.com/a", "created_at": "2026-12-16T00:18:00Z",
+     "objectID": "1", "story_text": None},
+    {"title": "Ask HN: Anthropic?", "url": None, "created_at": "2026-12-15T23:00:00Z",
+     "objectID": "42", "story_text": "<p>What do you &amp; think?</p>"},
+    {"title": "", "url": "https://ex.com/b", "objectID": "3"},
+    {"title": "주소 없음", "url": None},
+]}).encode()
+_알기사 = collect.알골리아파싱(_알)
+assert [g["title"] for g in _알기사] == ["Claude ships X", "Ask HN: Anthropic?"], "알골리아 제목 · 거름이 틀립니다"
+assert _알기사[1]["url"] == "https://news.ycombinator.com/item?id=42", "주소 없는 글에 HN 글 주소를 달지 않았습니다"
+assert _알기사[1]["desc"] == "What do you & think?" and _알기사[0]["desc"] == "", "알골리아 본문 설명이 틀립니다"
+assert _알기사[0]["at"] and _알기사[0]["at"].tzinfo, "알골리아 시각을 못 읽었습니다"
+_공식 = (b'<rss><channel><item><title>Big launch today</title><link>https://ex.com/c</link>'
+         b'<description><![CDATA[<a href="https://news.ycombinator.com/item?id=9">Comments</a>]]></description>'
+         b'</item></channel></rss>')
+assert collect.파싱(_공식)[0]["desc"] == "", "공식 HN RSS 의 «Comments» 를 본문으로 넣었습니다"
+assert any("hn.algolia.com" in s[2] and "optionalWords" in s[2] for s in collect.SOURCES), "HN 검색이 알골리아(둘 중 하나)가 아닙니다"
+assert not any("hnrss.org" in s[2] for s in collect.SOURCES), "hnrss.org 가 남아 있습니다"
+
 print("통과: 지문3 · 최신만4 · 파싱2 · 신규판정5 · 화면4 · 상한5 · 탭2 · 접기5 · "
       "묶기7 · 제외5 · 설명5 · 요약6 · 판정10 · 야간8 · 핫이슈11 · 뒤로9 · 번역15 · "
-      "줄이기11 · 핫조임7 · 화제16 · 알림1 · 잔액9 · 비용5 · 다시6 · 알린사건5 · 이음9 · 알린목록9")
+      "줄이기11 · 핫조임7 · 화제16 · 알림1 · 잔액9 · 비용5 · 다시6 · 알린사건5 · 이음9 · 알린목록9 · 해커뉴스7")

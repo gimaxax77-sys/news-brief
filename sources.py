@@ -19,7 +19,11 @@ SOURCES = [
     ("AI·클로드", "구글뉴스(영)", 구글뉴스("Anthropic OR \"Claude AI\"", 한국=False)),
     ("AI·클로드", "Claude Code 릴리스",
      "https://github.com/anthropics/claude-code/releases.atom"),
-    ("AI·클로드", "Hacker News", "https://hnrss.org/newest?q=Claude+OR+Anthropic"),
+    # HN 은 hnrss.org 중계가 12-13~16 실행 20회 중 17회 실패 → 공식 검색(알골리아 JSON)으로(12-16 Gim).
+    # optionalWords 를 주어야 «둘 중 하나»입니다 — 빼면 두 낱말이 다 든 글만 옵니다(12-16 실측).
+    ("AI·클로드", "Hacker News",
+     "https://hn.algolia.com/api/v1/search_by_date?tags=story&hitsPerPage=25"
+     "&query=Claude%20Anthropic&optionalWords=Claude%20Anthropic"),
     ("AI·클로드", "OpenAI", "https://openai.com/news/rss.xml"),
     ("AI·클로드", "Google AI", "https://blog.google/technology/ai/rss/"),
     # AI 전문지 (2026-11-16 접속 확인 — The Decoder 10건 · AI타임스 25건)
@@ -56,7 +60,8 @@ SOURCES = [
     ("IT이슈", "The Verge", "https://www.theverge.com/rss/index.xml"),
     ("IT이슈", "Ars Technica", "https://feeds.arstechnica.com/arstechnica/index"),
     ("IT이슈", "TechCrunch", "https://techcrunch.com/feed/"),
-    ("IT이슈", "Hacker News", "https://hnrss.org/frontpage?points=100"),
+    # 공식 첫 화면 RSS(12-16 세 번 다 1초 안 · 30건). 점수 거름은 없지만 첫 화면 자체가 인기 글입니다.
+    ("IT이슈", "Hacker News", "https://news.ycombinator.com/rss"),
 ]
 
 # 화면에 이 순서로 나옵니다.

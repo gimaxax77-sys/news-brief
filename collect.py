@@ -71,6 +71,9 @@ def _설명(it, 제목: str) -> str:
     벗김 = lambda s: re.sub(r"\W", "", s)[:25]  # noqa: E731  공백·부호를 빼고 앞머리만 견줍니다
     if not 글 or 벗김(글) == 벗김(제목):
         return ""
+    # 공식 HN RSS(news.ycombinator.com/rss)는 이 칸에 «Comments» 링크 하나만 넣습니다(2026-12-16 실측).
+    if 글 == "Comments":
+        return ""
     # Hacker News 는 본문 대신 "Article URL: … Comments URL: … Points: 12 # Comments: 3" 만 넣습니다.
     # 주소만 지우면 라벨이 50자쯤 남아 길이 검사를 통과합니다 — 라벨까지 지우고 재야 합니다.
     # (2026-08-04: 이 구멍으로 HN 36건이 쓸모없이 요약돼 실행마다 요약분의 24%를 먹었습니다.)
@@ -105,6 +108,25 @@ def 파싱(body: bytes) -> list[dict]:
             continue
         out.append({"title": 제목, "url": 주소, "desc": _설명(it, 제목),
                     "at": _시각(_텍스트(it, "pubDate", "published", "updated"))})
+    return out
+
+
+def 알골리아파싱(body: bytes) -> list[dict]:
+    """Hacker News 공식 검색(hn.algolia.com) JSON 에서 (제목·주소·시각·설명)을 뽑습니다.
+
+    HN 검색은 공식 RSS 가 없고, 중계 사이트 hnrss.org 는 2026-12-13~16 실행 20회 중 17회 실패했습니다
+    (12-16 Gim «검색도 알골리아로»). 글 주소가 없는 Ask HN 은 HN 글 주소를 쓰고, 본문은 story_text 입니다.
+    """
+    out = []
+    for h in json.loads(body).get("hits", []):
+        제목 = re.sub(r"\s+", " ", h.get("title") or "").strip()
+        주소 = h.get("url") or (f"https://news.ycombinator.com/item?id={h['objectID']}"
+                                  if h.get("objectID") else "")
+        if not 제목 or not 주소.startswith("http"):
+            continue
+        글 = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", h.get("story_text") or ""))).strip()
+        out.append({"title": 제목, "url": 주소, "desc": 글[:DESC_MAX],
+                    "at": _시각(h.get("created_at") or "")})
     return out
 
 
@@ -172,7 +194,8 @@ def 한소스(항목) -> tuple[str, str, list[dict], str]:
         r = 받기(url)
         if r.status_code != 200:
             return 분야, 이름, [], f"HTTP {r.status_code}"
-        기사들 = 최신만(파싱(r.content))
+        읽기 = 알골리아파싱 if "hn.algolia.com" in url else 파싱
+        기사들 = 최신만(읽기(r.content))
         구글 = "news.google.com" in url
         for g in 기사들:
             매체 = ""

@@ -97,4 +97,4 @@
 
 ## 2026-12-16 해커뉴스를 공식 주소로 (Gim «상태 점검» → 선택박스 «검색도 알골리아로»)
 - 12-13 19:05~12-16 09:05 20회 중 17회 HN(hnrss.org) 실패 · 다시 부르기(12-15) 뒤에도 8회 중 6회. 그 밖은 구글뉴스 429 2회뿐. 두드림: hnrss 는 받아도 21초(첫 시도 실패) · 공식 RSS 1초 · 알골리아 1초.
-- 첫 화면 → news.ycombinator.com/rss(점수 거름 없음 · 25건). 설명 칸이 «Comments» 뿐이라 빈 설명으로(요약 안 함). 검색 → hn.algolia.com search_by_date + optionalWords(빼면 두 낱말 다 든 글만 옴). collect.알골리아파싱 · Ask HN 은 HN 글 주소 · story_text 를 설명으로. 시험 «해커뉴스7» · 실제 수집 두 곳 25건씩 0.7~0.9초.
+- 첫 화면 → news.ycombinator.com/rss(점수 거름 없음 · 25건). 설명 칸이 «Comments» 뿐이라 빈 설명으로(요약 안 함). 검색 → hn.algolia.com search_by_date + optionalWords(빼면 두 낱말 다 든 글만 옴). collect.알골리아파싱 · Ask HN 은 HN 글 주소 · story_text 를 설명으로. 시험 «해커뉴스7» · 실제 수집 두 곳 25건씩 0.7~0.9초. 11:05 정기 실행 실패 0 · $0.0939(제목번역 새로 40건 $0.007).

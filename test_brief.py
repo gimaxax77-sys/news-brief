@@ -799,6 +799,64 @@ assert collect.파싱(_공식)[0]["desc"] == "", "공식 HN RSS 의 «Comments»
 assert any("hn.algolia.com" in s[2] and "optionalWords" in s[2] for s in collect.SOURCES), "HN 검색이 알골리아(둘 중 하나)가 아닙니다"
 assert not any("hnrss.org" in s[2] for s in collect.SOURCES), "hnrss.org 가 남아 있습니다"
 
+# --- 엉뚱한 요약 · 제목 판정(12-17 Gim): 되묻는 말은 요약에 안 넣고, 요약 없는 기사는 제목으로 분야를 본다 ---
+_되물음 = "안내해주신 대로 하겠습니다.\n\n한국어 문장을 제공해 주시면 줄여드리겠습니다."
+assert summarize.엉뚱한가(_되물음) and summarize.엉뚱한가("본문 없이는 정확한 요약이 불가능합니다."), "되묻는 말을 못 알아봤습니다"
+for 멀쩡 in ("중국 연구원이 AI로 공격법을 찾았으나 실제 해독은 불가능하다.", "삼성이 신제품을 공개했다.", summarize.제외표시):
+    assert not summarize.엉뚱한가(멀쩡), f"멀쩡한 요약을 엉뚱하다고 봤습니다: {멀쩡}"
+c = _가짜(_되물음)
+_, 글, _, _, _ = summarize._한건(c, 기사하나)
+assert 글 == "" and len(c.messages.부른것) == 1, "되묻는 말을 요약으로 넣었습니다"
+c = _가짜(긴글, "요약할 본문을 말씀해 주세요.")
+_, 글, _, _, 줄였다 = summarize._한건(c, 기사하나)
+assert 글 == 긴글 and not 줄였다, "줄이기의 되묻는 말을 요약으로 썼습니다"
+with tempfile.TemporaryDirectory() as d:
+    p = os.path.join(d, "s.json")
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump({"a": "멀쩡한 요약이다.", "b": _되물음}, f, ensure_ascii=False)
+    assert summarize.이전요약(p) == {"a": "멀쩡한 요약이다."}, "캐시에 남은 되묻는 말을 안 버렸습니다"
+
+_판들 = [{"fp": "p1", "title": "거창군수 신년 인터뷰", "source": "프레시안", "summary": ""},
+        {"fp": "p2", "title": "AI 반도체 신제품", "source": "전자신문", "summary": ""},
+        {"fp": "p3", "title": "요약 있는 기사", "source": "ZDNet", "summary": "요약이다."},
+        {"fp": "p4", "title": "v2.1.351", "source": "Claude Code 릴리스", "summary": ""}]
+_원 = _sys.modules.get("anthropic")
+os.environ["ANTHROPIC_API_KEY"] = "테스트용"
+try:
+    with tempfile.TemporaryDirectory() as d:
+        p = os.path.join(d, "v.json")
+        _판 = _가짜("1")
+        _m = _types.ModuleType("anthropic")
+        setattr(_m, "Anthropic", lambda *a, **k: _판)
+        _sys.modules["anthropic"] = _m
+        잰 = summarize.제목판정(_판들, p)
+        보낸 = _판.messages.부른것[0]["messages"][0]["content"]
+        assert "거창군수" in 보낸 and "AI 반도체" in 보낸, "요약 없는 기사를 판정에 안 보냈습니다"
+        assert "요약 있는 기사" not in 보낸 and "v2.1.351" not in 보낸, "요약 있는 기사 · 판정면제 소스까지 보냈습니다"
+        assert 잰["새로"] == 2 and 잰["제외"] == 1, f"제목 판정 셈이 틀립니다: {잰}"
+        assert summarize.버릴까(_판들[0]) and not summarize.버릴까(_판들[1]), "제목 판정 결과로 안 뺐습니다"
+        assert _판.messages.부른것[0]["model"] == summarize.판정모델 in summarize.화제단가, "판정 모델 · 단가가 틀립니다"
+        for g in _판들:
+            g.pop("제외", None)
+        잰 = summarize.제목판정(_판들, p)   # 두 번째 실행은 캐시만 씁니다
+        assert len(_판.messages.부른것) == 1 and 잰["재사용"] == 2 and _판들[0].get("제외"), "판정을 캐시에서 못 읽었습니다"
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("{}")
+        for g in _판들:
+            g.pop("제외", None)
+        setattr(_m, "Anthropic", lambda *a, **k: _가짜("!!오류"))
+        잰 = summarize.제목판정(_판들, p)
+        assert 잰["제외"] == 0 and not any(g.get("제외") for g in _판들), "판정 실패인데 기사를 뺐습니다"
+        setattr(_m, "Anthropic", lambda *a, **k: _가짜("없음"))
+        잰 = summarize.제목판정(_판들, p)
+        assert 잰["새로"] == 2 and 잰["제외"] == 0, "«없음» 답을 잘못 읽었습니다"
+finally:
+    os.environ.pop("ANTHROPIC_API_KEY", None)
+    if _원 is None:
+        _sys.modules.pop("anthropic", None)
+    else:
+        _sys.modules["anthropic"] = _원
+
 print("통과: 지문3 · 최신만4 · 파싱2 · 신규판정5 · 화면4 · 상한5 · 탭2 · 접기5 · "
       "묶기7 · 제외5 · 설명5 · 요약6 · 판정10 · 야간8 · 핫이슈11 · 뒤로9 · 번역15 · "
-      "줄이기11 · 핫조임7 · 화제16 · 알림1 · 잔액9 · 비용5 · 다시6 · 알린사건5 · 이음9 · 알린목록9 · 해커뉴스7")
+      "줄이기11 · 핫조임7 · 화제16 · 알림1 · 잔액9 · 비용5 · 다시6 · 알린사건5 · 이음9 · 알린목록9 · 해커뉴스7 · 엉뚱6 · 제목판정9")

@@ -83,10 +83,80 @@ def 살핌(e: Exception) -> None:
 
 
 def 버릴까(g: dict) -> bool:
-    """모델이 분야가 다르다고 본 기사인지."""
+    """모델이 분야가 다르다고 본 기사인지(요약 판정 또는 제목 판정)."""
     if g.get("source") in 판정면제:
         return False
-    return g.get("summary", "").strip().rstrip(".。") == 제외표시
+    return bool(g.get("제외")) or g.get("summary", "").strip().rstrip(".。") == 제외표시
+
+
+# --- 제목 판정(12-17 Gim «요약 없는 기사도 분야 판정») ---
+# 본문 설명이 없어 요약을 안 부르는 기사(구글뉴스 · HN 첫 화면 등)는 분야 판정도 못 받아
+# 프레시안 지역 소식(군수 인터뷰 · 트램 · 산타축제 · 정당 기사) 12건이 IT이슈에 섞였습니다(12-17 17:05 판 실측).
+# 그런 기사만 제목 묶음으로 한 번 판정해 지문별로 남겨 두고, 다음 실행부터는 다시 부르지 않습니다.
+판정캐시 = "verdicts.json"   # {지문: "싣는다" | "제외"}
+판정묶음 = 80                # 한 호출에 넣을 제목 수
+판정모델 = "claude-haiku-5-5"
+제목판정지시 = (
+    "너는 IT 뉴스 브리핑의 편집자다. 번호 붙은 기사 제목들 가운데 이 브리핑에 **싣지 않을** 기사를 고른다.\n"
+    "- 기준은 기사가 다루는 대상뿐이다. IT·소프트웨어·하드웨어·반도체·인공지능·AI 활용 팁·코딩 도구·\n"
+    "  과학기술 가운데 하나를 다루면 싣는다. 실적·투자·인수·인사·정책·교육·지자체 사업 기사도\n"
+    "  그 대상이 위 영역이면 싣는다.\n"
+    "- 빼는 보기: 정당 정치와 선거 / 지자체장 인터뷰 · 공약 / 지역 축제 · 관광 · 체육 행사 /\n"
+    "  장학금 · 기부 / 교통 공사 / 사건사고 / 부동산 / 식품 · 생활용품 / 영화 · 드라마 · 스포츠.\n"
+    "- 제목만 보고 판단하므로 **애매하면 반드시 싣는다.** 잘못 빼는 것이 잘못 싣는 것보다 훨씬 나쁘다.\n"
+    "\n"
+    "출력 — 뺄 기사 번호만 쉼표로 한 줄. 뺄 것이 없으면 «없음». 다른 말은 붙이지 않는다.\n"
+    "보기) 3,7,12"
+)
+
+
+def 판정할것(g: dict) -> bool:
+    """요약(=요약 판정)이 없고 판정면제 소스도 아닌 기사인지."""
+    return not g.get("summary") and g.get("source") not in 판정면제
+
+
+def 제목판정(기사: list[dict], path: str = 판정캐시) -> dict:
+    """요약이 없는 기사를 제목으로 분야 판정해 `g["제외"]` 를 답니다. 실패하면 아무것도 빼지 않습니다."""
+    잰것 = {"새로": 0, "재사용": 0, "제외": 0, "비용": 0.0}
+    try:
+        with open(path, encoding="utf-8") as f:
+            캐시 = json.load(f)
+        캐시 = 캐시 if isinstance(캐시, dict) else {}
+    except (OSError, ValueError):
+        캐시 = {}
+    대상 = [g for g in 기사 if 판정할것(g)]
+    할것 = [g for g in 대상 if 캐시.get(g["fp"]) not in ("싣는다", 제외표시)]
+    잰것["재사용"] = len(대상) - len(할것)
+    if 할것 and os.environ.get("ANTHROPIC_API_KEY"):
+        try:
+            import anthropic
+            client = anthropic.Anthropic()
+            값 = 화제단가.get(판정모델, 단가)
+            덧: dict = {"output_config": {"effort": "low"}}
+            for s in range(0, len(할것), 판정묶음):
+                묶음 = 할것[s:s + 판정묶음]
+                본문 = "\n".join(f"{i+1}. {g['title']}" for i, g in enumerate(묶음))
+                m = client.messages.create(model=판정모델, max_tokens=2000, system=제목판정지시,
+                                           messages=[{"role": "user", "content": 본문}], **덧)
+                답 = "".join(b.text for b in m.content if b.type == "text")
+                잰것["비용"] += (m.usage.input_tokens / 1e6 * 값["in"]
+                               + m.usage.output_tokens / 1e6 * 값["out"])
+                뺄 = {int(n) - 1 for n in re.findall(r"\d+", 답)}
+                for i, g in enumerate(묶음):
+                    캐시[g["fp"]] = 제외표시 if i in 뺄 else "싣는다"
+                    잰것["새로"] += 1
+        except Exception as e:
+            살핌(e)
+            print(f"  (제목 판정 실패, 빼지 않고 그대로 둡니다: {e})")
+    for g in 대상:
+        if 캐시.get(g["fp"]) == 제외표시:
+            g["제외"] = True
+            잰것["제외"] += 1
+    try:
+        요약저장(캐시, {g["fp"] for g in 기사}, path)   # 이번에 본 기사 것만 남깁니다
+    except OSError as e:
+        print(f"  (제목 판정 저장 실패: {e})")
+    return 잰것
 
 
 핫모델, 핫노력 = "claude-haiku-5-5", "low"   # 단가는 아래 화제단가 표에서 찾습니다
@@ -540,10 +610,22 @@ def 다듬기(글: str) -> str:
     return _판정새김.sub("", 글).strip() if isinstance(글, str) else 글
 
 
+# ⛔ 본문이 빈약하면 모델이 요약 대신 «본문을 말씀해 주세요» 같은 되묻는 말을 냅니다(12-17 화면에 2건 —
+#    Latent Space 팟캐스트 글). 요약은 한 문장이라 줄바꿈이 있거나 되묻는 말투면 요약이 아닙니다.
+_되묻는말 = re.compile(r"제공해\s*주|말씀해\s*주|알려\s*주시|요약을 진행|요약할 (본문|내용)|본문 없이|"
+                    r"죄송|할 수 없습니다|불가능합니다|안내(해주신|해 주신|감사)")
+
+
+def 엉뚱한가(글: str) -> bool:
+    """요약 자리에 들어가면 안 되는 모델의 말(되묻기 · 거절 · 여러 줄)인지."""
+    return isinstance(글, str) and ("\n" in 글.strip() or bool(_되묻는말.search(글)))
+
+
 def 이전요약(path: str = CACHE) -> dict:
     try:
         with open(path, encoding="utf-8") as f:
-            return {k: 다듬기(v) for k, v in json.load(f).items()}   # 지난 캐시에 남은 것도 여기서 지움
+            # 지난 캐시에 남은 «싣는다.»는 지우고, 엉뚱한 말은 버려 다음 실행에서 다시 요약합니다.
+            return {k: 다듬기(v) for k, v in json.load(f).items() if not 엉뚱한가(v)}
     except (OSError, ValueError, AttributeError):
         return {}
 
@@ -564,6 +646,8 @@ def _한건(client, g: dict) -> tuple[str, str, int, int, bool]:
                                messages=[{"role": "user", "content": 본문}])
     글 = 다듬기("".join(b.text for b in m.content if b.type == "text"))
     입, 출, 줄였다 = m.usage.input_tokens, m.usage.output_tokens, False
+    if 엉뚱한가(글):
+        return g["fp"], "", 입, 출, False   # 요약 없이 제목만 둡니다(제목 판정이 분야를 봅니다)
 
     if len(글) > 줄임한계:
         try:
@@ -573,7 +657,7 @@ def _한건(client, g: dict) -> tuple[str, str, int, int, bool]:
             입 += m2.usage.input_tokens
             출 += m2.usage.output_tokens
             # 더 길어지거나 빈 답이 오면 원문을 그대로 둡니다. 줄이기는 덤입니다.
-            if 줄인 and len(줄인) < len(글):
+            if 줄인 and len(줄인) < len(글) and not 엉뚱한가(줄인):
                 글, 줄였다 = 줄인, True
         except Exception:
             pass   # 줄이기 실패로 요약 자체를 잃지 않습니다

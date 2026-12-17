@@ -1,4 +1,4 @@
-# RSS 소스를 훑어 기사 목록을 만들고, 이미 본 것은 걸러 냅니다
+# 소스(RSS · Atom · HN 알골리아 JSON)를 훑어 기사 목록을 만들고, 같은 보도자료 도배를 묶고, 이미 본 것은 걸러 냅니다
 import collections
 import concurrent.futures as cf
 import datetime as dt

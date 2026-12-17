@@ -1,6 +1,6 @@
 @echo off
-REM Hourly news brief: collect -> render -> publish to GitHub Pages.
-REM Called by Windows Task Scheduler. Keep this file CRLF + ASCII only:
+REM News brief every 2 hours: collect -> render -> publish to GitHub Pages.
+REM Called by Windows Task Scheduler via _TOOLS\run-hidden\newsbrief.vbs. Keep this file CRLF + ASCII only:
 REM   LF breaks cmd parsing, and Korean text here corrupts the shared log.
 cd /d "D:\.CODE\AXdata\axdata_15_news_brief"
 set PYTHONIOENCODING=utf-8

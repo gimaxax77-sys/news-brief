@@ -258,7 +258,7 @@ with tempfile.TemporaryDirectory() as work:
     assert all(g["summary"] == "" for g in 목록), "키가 없는데 요약이 붙었습니다"
     assert 잰것["새로"] == 0 and 잰것["건너뜀"] == 2, f"키가 없으면 아무것도 안 불러야 합니다: {잰것}"
 
-    # 캐시에 있으면 키가 없어도 붙는다 (매시간 다시 부르지 않게 하는 장치)
+    # 캐시에 있으면 키가 없어도 붙는다 (실행마다 다시 부르지 않게 하는 장치)
     import json as _json
     with open(캐시, "w", encoding="utf-8") as f:
         _json.dump({목록[0]["fp"]: "이미 만들어 둔 요약."}, f, ensure_ascii=False)

@@ -1,4 +1,5 @@
-# 기사에 한국어 한 줄 요약을 붙입니다 (Claude Haiku · 결과는 파일에 쌓아 두고 재사용)
+# 모델 호출을 모두 맡습니다 — 한 줄 요약 · 제목 판정 · 제목 번역 · 화제 접기 · 핫뉴스 고르기
+# (Claude Haiku 4.5 · 5.5 · 결과는 파일에 쌓아 두고 재사용)
 import collections
 import concurrent.futures as cf
 import datetime as dt
@@ -7,7 +8,7 @@ import os
 import re
 
 MODEL = "claude-haiku-4-5"
-CACHE = "summaries.json"   # {지문: 요약}. 같은 기사를 매시간 다시 요약하지 않으려고 둡니다.
+CACHE = "summaries.json"   # {지문: 요약}. 같은 기사를 실행마다 다시 요약하지 않으려고 둡니다.
 호출상한 = 200             # 한 번 실행에 부를 수 있는 최대 건수. 폭주로 돈이 새는 것을 막습니다.
 동시 = 8                   # 한꺼번에 부르는 수. 155건이 순차면 3분, 8줄이면 20초입니다.
 MAX_TOKENS = 120

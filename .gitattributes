@@ -1,0 +1,2 @@
+# .bat 은 CRLF + ASCII 그대로 둡니다 — LF 로 바뀌면 cmd 가 줄을 잘못 끊습니다(HANDOFF.md 함정 5)
+*.bat -text

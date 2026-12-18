@@ -15,7 +15,7 @@ import requests
 
 from sources import SOURCES, 제외어
 
-STATE = "state.json"  # 이미 알린 기사 지문. 매 실행마다 갱신됩니다.
+STATE = "state.json"  # 이미 본 기사 지문(신규 판정용). 매 실행마다 갱신됩니다.
 STATE_MAX = 4000      # 지문 보관 개수. 넘으면 오래된 것부터 버립니다.
 TIMEOUT = 15
 # 소스 하나가 전체를 뒤덮지 않게 막습니다. OpenAI 피드는 아카이브 1107건을 통째로

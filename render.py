@@ -6,20 +6,20 @@ import json
 from sources import 분야순서
 from summarize import 핫표시
 
-REFRESH = 600  # 페이지 자동 새로고침(초). 수집 주기보다 짧게 둘 이유가 없습니다.
+REFRESH = 600  # 페이지 자동 새로고침(초). 2시간마다 새 판이 올라오면 열어 둔 화면도 10분 안에 따라옵니다.
 KST = dt.timezone(dt.timedelta(hours=9))
 본문상한 = 3   # 첫 화면에서 분야마다 보여 줄 기사 수. 나머지는 분야 탭에서 봅니다.
 
 # 분야별 색. 카드 배경·칩 점·분야 제목에 같은 색을 물려 색만으로 구분되게 합니다.
 # 배경에는 아주 옅게(밝을 때 6%, 어두울 때 13%)만 깔아 글자 대비를 해치지 않습니다.
-# 색상환에서 멀리 떨어진 넷을 골라 옅어져도 서로 구분됩니다.
+# 핫이슈 주황까지 색상환에서 멀리 떨어진 넷을 골라 옅어져도 서로 구분됩니다.
 분야색 = {
     "AI·클로드": "#3b6fd4",    # 파랑
     "바이브코딩": "#8b5cf6",    # 보라
     "IT이슈": "#0d9488",       # 청록
 }
 기본색 = "#78716c"  # 목록에 없는 분야가 생겨도 무채색으로 나옵니다.
-핫색 = "#ea580c"    # 핫이슈 — 네 분야 어느 색과도 겹치지 않는 주황입니다.
+핫색 = "#ea580c"    # 핫이슈 — 세 분야 어느 색과도 겹치지 않는 주황입니다.
 
 # Pretendard 는 맑은 고딕보다 한글 획이 굵고 자간이 고릅니다. 못 받아 오면
 # 시스템 폰트로 자연스럽게 내려앉으므로 페이지가 깨지지 않습니다.
@@ -125,7 +125,7 @@ footer{padding:20px 10px 0;font-size:12px;opacity:.4;line-height:1.7}
 @media (prefers-color-scheme:dark){#back{background:#e7e5e4ee;color:#1c1917}}
 """
 
-# 검색·색인 동작. 240건 정도는 단순 순회로 즉시 걸러집니다.
+# 검색·색인 동작. 300건 남짓은 단순 순회로 즉시 걸러집니다.
 _JS = """
 const q=document.getElementById('q'),clear=document.getElementById('clear'),
  none=document.getElementById('none'),cnt=document.getElementById('cnt'),
@@ -234,7 +234,7 @@ def _시각표기(d: dt.datetime | None) -> str:
 
 핫이슈 = "핫이슈"   # 맨 위에 오는 가짜 분야. 실제 분야는 기사마다 그대로 남아 있습니다.
 
-# 탭이 다섯이 되면 360px 폰 한 줄에 안 들어갑니다. 탭에서만 짧게 씁니다 —
+# 탭(핫이슈 + 세 분야)이 360px 폰 한 줄에 들어가도록 탭에서만 짧게 씁니다 —
 # 섹션 제목과 카드의 분야 색은 원래 이름 그대로입니다.
 탭줄임 = {"AI·클로드": "AI"}
 
@@ -275,7 +275,7 @@ def _기사(g: dict, 새것: set, 숨김: bool = False, 분야덮기: str = "",
         접힘 = (f'<details class="grp"><summary>«{e(이름)}» 관련 {len(식구)}건'
                 + (f' <span class="nn">+{새수}</span>' if 새수 else "")
                 + f'</summary><ul class="rel">{속들}</ul></details>')
-    # 상한을 넘는 기사는 서버에서 미리 감춥니다. 첫 화면이 240건 그렸다가 줄어들면 눈에 띕니다.
+    # 상한을 넘는 기사는 서버에서 미리 감춥니다. 첫 화면이 300건을 다 그렸다가 줄어들면 눈에 띕니다.
     return (f'<li{" hidden" if 숨김 else ""} '
             f'data-k="{열쇠}" data-t="{e(분야덮기 or g["topic"])}">'
             f'{_속(g, 새것, 한줄)}{접힘}</li>')
@@ -363,7 +363,7 @@ def 만들기(기사: list[dict], 새것: set, 실패: list[str], 갱신: dt.dat
 
     # 탭에는 분야명과 신규 수만. 전체 건수까지 넣으면 폰 한 줄(360px)에 안 들어갑니다.
     # 전체 건수는 바로 아래 섹션 제목에 그대로 있습니다.
-    # 핫이슈가 첫 탭입니다. 다섯이 한 줄에 들어가도록 긴 두 이름을 줄여 씁니다(_탭이름).
+    # 핫이슈가 첫 탭입니다. 넷이 한 줄에 들어가도록 긴 이름을 줄여 씁니다(_탭이름).
     칩들 = ([(핫이슈, len(핫목록))] if 핫목록 else []) + [(t, 신규수[t]) for t in 분야순서]
     분야칩 = "".join(
         f'<button class="chip" data-kind="topic" data-val="{e(t)}" aria-pressed="false">'

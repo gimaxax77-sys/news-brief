@@ -58,6 +58,47 @@ def 알림(text: str) -> None:
         print(f"  (알림 전송 실패: {e})")
 
 
+# 뉴스 알림은 웹 페이지 반영이 끝난 뒤에 보냅니다(12-22 Gim «반영 뒤 보내기»).
+# 바로 보내면 링크를 눌렀을 때 1분쯤 옛 판이 보입니다(푸시 15:06 · 반영 15:07:00 실측).
+# brief.py 는 글을 이 파일에 남기고, run_brief.bat 이 푸시한 뒤 «--after-publish» 로 불러 보냅니다.
+대기알림 = "pending_alert.json"   # 저장소 밖(gitignore)
+
+
+def 알림미루기(text: str, 기준: str, 파일: str = 대기알림) -> None:
+    """기준 = 화면 바닥의 «YYYY-MM-DD HH:MM 기준» 시각. 라이브 페이지에 이 글자가 보이면 보냅니다."""
+    with open(파일, "w", encoding="utf-8") as f:
+        json.dump({"기준": 기준, "글": text}, f, ensure_ascii=False)
+
+
+def 게시뒤알림(주소: str | None, 파일: str = 대기알림, 기다림: float = 300, 간격: float = 10,
+             가져오기=None, 쉬기=None) -> str:
+    """미뤄 둔 알림을 라이브 페이지가 새 판이 된 뒤 보냅니다. 끝내 안 바뀌어도 보냅니다(늦어도 빠뜨리지 않음)."""
+    import time
+    가져오기 = 가져오기 or (lambda u: requests.get(u, timeout=15, headers={"Cache-Control": "no-cache"}).text)
+    쉬기 = 쉬기 or time.sleep
+    try:
+        with open(파일, encoding="utf-8") as f:
+            대기 = json.load(f)
+    except (OSError, ValueError):
+        return "없음"
+    결과 = "주소 없음"
+    if 주소:
+        표시 = f"{대기['기준']} 기준"
+        결과 = "시간 초과"
+        for i in range(int(기다림 // 간격) + 1):
+            try:
+                # 주소 뒤에 매번 다른 꼬리를 붙여 중간 캐시(CDN)의 옛 판을 피합니다.
+                if 표시 in 가져오기(f"{주소}{'&' if '?' in 주소 else '?'}t={int(time.time())}{i}"):
+                    결과 = f"반영 확인 {int(i * 간격)}초"
+                    break
+            except Exception:
+                pass
+            쉬기(간격)
+    알림(대기["글"])
+    os.remove(파일)
+    return 결과
+
+
 # 실행마다 API 에 쓴 달러 한 줄(2026-12-09 Gim 승인 · 50 세션 요청 — 사용량 띠가 Ultra 크레딧 사용액을 읽음).
 # 덧붙이기만 합니다. 저장소에는 올리지 않습니다(gitignore). 명세 정본은 50 넘김 장부 «작업-07».
 비용파일 = os.path.join("handoff", "credit_spend.jsonl")
@@ -219,10 +260,15 @@ def main() -> int:
     if 새것:
         print(f"  알림: {'밤새 있었던 일' if 아침 else '핫뉴스'} {len(핫)}건 "
               f"· 화면 핫이슈 칸 {len(쌓인핫)}건")
-        알림(알림문(핫, 새것, len(기사), os.environ.get("BRIEF_URL"), 아침))
+        알림미루기(알림문(핫, 새것, len(기사), os.environ.get("BRIEF_URL"), 아침), f"{한국시:%Y-%m-%d %H:%M}")
     기록저장(기사, 본것)
     return 0
 
 
 if __name__ == "__main__":
+    if "--after-publish" in sys.argv:
+        결과 = 게시뒤알림(os.environ.get("BRIEF_URL"))
+        if 결과 != "없음":
+            print(f"  알림 보냄: {결과}")
+        sys.exit(0)
     sys.exit(main())

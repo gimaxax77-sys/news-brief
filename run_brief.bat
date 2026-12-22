@@ -23,3 +23,6 @@ if errorlevel 1 (
 ) else (
   echo [%date% %time%] no change, skipped publish >> "%LOG%"
 )
+
+REM Send the news alert only after the live page shows this run (waits up to 5 min, then sends anyway).
+"%PY%" -X utf8 -u brief.py --after-publish >> "%LOG%" 2>&1

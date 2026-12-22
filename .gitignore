@@ -10,4 +10,5 @@ titles.json
 topics.json
 verdicts.json
 credit_alert.txt
+pending_alert.json
 handoff/credit_spend.jsonl
